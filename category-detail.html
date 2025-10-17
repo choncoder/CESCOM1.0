@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>รายละเอียดสาย</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <h1 id="category-title" class="main-title">กำลังโหลด...</h1>
+        <p id="category-description" class="subtitle">...</p>
+        <div class="content-area">
+            <h3 id="subject-title"></h3>
+            <ul id="subject-list"></ul>
+            <h3 id="career-title"></h3>
+            <ul id="career-list"></ul>
+        </div>
+        <a href="m-ton.html" class="back-button"> &larr; กลับไปหน้าเลือกสาย</a>
+    </div>
+
+    <!-- ส่วนของ Chatbot UI ยังคงเหมือนเดิม -->
+    <div id="chat-fab">🤖</div>
+    <div id="chat-window" class="hidden">
+        <div class="chat-header">
+            <h3>คุยกับพี่พอใจ</h3>
+            <button id="close-chat-btn">×</button>
+        </div>
+        <div class="chat-messages" id="chat-messages">
+            <div class="message ai-message">
+                <p>สวัสดีครับ! มีอะไรให้พี่พอใจช่วยไหม?</p>
+            </div>
+        </div>
+        <form class="chat-input-form" id="chat-form">
+            <input type="text" id="chat-input" placeholder="พิมพ์ข้อความ..." autocomplete="off">
+            <button type="submit">ส่ง</button>
+        </form>
+    </div>
+
+    <script src="database.js"></script> 
+    <script>
+        // ใช้โค้ด JavaScript ทั้งหมดด้านล่างนี้
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- ส่วนแสดงผลข้อมูลสายอาชีพ (โค้ดเดิม) ---
+            const params = new URLSearchParams(window.location.search);
+            const category = params.get('category');
+            const categoryData = DB.categories; 
+
+            const titleElement = document.getElementById('category-title');
+            const descriptionElement = document.getElementById('category-description');
+            const subjectTitle = document.getElementById('subject-title');
+            const subjectList = document.getElementById('subject-list');
+            const careerTitle = document.getElementById('career-title');
+            const careerList = document.getElementById('career-list');
+
+            if (category && categoryData[category]) {
+                const data = categoryData[category];
+                titleElement.textContent = data.title;
+                descriptionElement.textContent = data.description;
+                document.title = data.title;
+                subjectList.innerHTML = '';
+                careerList.innerHTML = '';
+                
+                if (data.subjects && data.subjects.length > 0) {
+                    subjectTitle.textContent = "คลิกเพื่อเรียนรู้เพิ่มเติมเกี่ยวกับวิชา";
+                    data.subjects.forEach(subject => {
+                        const li = document.createElement('li');
+                        const link = document.createElement('a');
+                        link.href = `subject.html?subject=${subject.key}`;
+                        link.className = 'subject-link';
+                        link.textContent = subject.name;
+                        li.appendChild(link);
+                        subjectList.appendChild(li);
+                    });
+                }
+
+                if (data.careers && data.careers.length > 0) {
+                    careerTitle.textContent = "คลิกเพื่อลองฝึกทักษะอาชีพ";
+                    data.careers.forEach(career => {
+                        const li = document.createElement('li');
+                        const link = document.createElement('a');
+                        link.href = `lesson.html?career=${career.key}`;
+                        link.className = 'career-link';
+                        link.innerHTML = `<strong>${career.name}</strong><p>${career.desc}</p>`;
+                        li.appendChild(link);
+                        careerList.appendChild(li);
+                    });
+                } else {
+                     careerTitle.textContent = "ยังไม่มีอาชีพให้ฝึกทักษะในสายนี้";
+                }
+            } else {
+                titleElement.textContent = "ไม่พบข้อมูล";
+            }
+
+            // --- ส่วนจัดการ Chat AI (อัปเดตใหม่) ---
+            const chatFab = document.getElementById('chat-fab');
+            const chatWindow = document.getElementById('chat-window');
+            const closeChatBtn = document.getElementById('close-chat-btn');
+            const chatForm = document.getElementById('chat-form');
+            const chatInput = document.getElementById('chat-input');
+            const chatMessages = document.getElementById('chat-messages');
+
+            chatFab.addEventListener('click', () => chatWindow.classList.remove('hidden'));
+            closeChatBtn.addEventListener('click', () => chatWindow.classList.add('hidden'));
+
+            // 1. ทำให้ Event Listener เป็น async เพื่อรอคำตอบจาก AI
+            chatForm.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                const userMessage = chatInput.value.trim();
+                if (userMessage) {
+                    addMessage(userMessage, 'user');
+                    chatInput.value = '';
+                    await getAIResponse(userMessage); // เรียกฟังก์ชันใหม่เพื่อคุยกับ AI
+                }
+            });
+
+            function addMessage(text, sender) {
+                const messageElement = document.createElement('div');
+                messageElement.classList.add('message', `${sender}-message`);
+                const p = document.createElement('p');
+                p.textContent = text;
+                messageElement.appendChild(p);
+                chatMessages.appendChild(messageElement);
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            }
+
+            // 2. ฟังก์ชันใหม่สำหรับส่งคำถามไปที่ Backend (/api/chat)
+            async function getAIResponse(prompt) {
+                addMessage("พี่พอใจกำลังคิดอยู่...", "ai");
+
+                try {
+                    // ส่ง Request ไปที่ API ของเรา
+                    const response = await fetch('/api/chat', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ prompt: prompt }), // ส่งข้อความของผู้ใช้ไป
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    const text = data.text;
+
+                    // ลบข้อความ "กำลังคิด..." ออก
+                    chatMessages.removeChild(chatMessages.lastChild);
+                    // เพิ่มคำตอบจริงจาก AI
+                    addMessage(text, 'ai');
+
+                } catch (error) {
+                    console.error("Error fetching AI response:", error);
+                    chatMessages.removeChild(chatMessages.lastChild);
+                    addMessage("ขออภัย! พี่พอใจมีปัญหาในการเชื่อมต่อเล็กน้อย ลองใหม่อีกครั้งนะ", 'ai');
+                }
+            }
+        });
+    </script>
+</body>
+</html>
